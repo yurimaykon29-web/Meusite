@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ADM Yuri Celulares</title>
+    <style>
+        :root { --primary: #007bff; --bg: #0a0a0b; --card-bg: #161b22; --text: #f0f6fc; --border: #30363d; --danger: #f85149; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); padding: 10px; margin: 0; }
+        
+        /* BARRA DE BUSCA */
+        .search-container { margin-bottom: 15px; }
+        .search-box { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background: #0d1117; color: #fff; font-size: 16px; outline: none; }
+        .search-box:focus { border-color: var(--primary); }
+
+        .menu-topo { display: flex; gap: 10px; margin-bottom: 20px; }
+        .btn-topo { flex: 1; padding: 15px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; color: white; }
+        .btn-ativas { background: var(--primary); }
+        .btn-lixeira { background: #30363d; }
+        
+        .os-card { background: var(--card-bg); border: 1px solid var(--border); padding: 15px; margin-bottom: 15px; border-radius: 12px; position: relative; border-left: 5px solid var(--primary); }
+        .status-badge { color: var(--primary); font-weight: bold; font-size: 14px; }
+        
+        /* ALERTA DESLIGADO */
+        .alerta-desligado { background: rgba(248, 81, 73, 0.15); color: var(--danger); padding: 8px; border-radius: 6px; font-weight: bold; font-size: 12px; margin-bottom: 10px; text-align: center; border: 1px solid var(--danger); }
+
+        /* INFOS CLIENTE */
+        .info-cliente-box { background: #0d1117; padding: 10px; border-radius: 8px; margin: 10px 0; font-size: 13px; border: 1px solid #21262d; }
+        .info-cliente-box b { color: var(--primary); }
+
+        .btn-wpp { background: #2ea043 !important; color: white !important; display: flex; align-items: center; justify-content: center; gap: 8px; }
+
+        .senha-container { background: #0d1117; padding: 10px; border-radius: 8px; margin: 10px 0; width: fit-content; }
+        .grid-visual { display: grid; grid-template-columns: repeat(3, 30px); gap: 15px; position: relative; padding: 5px; }
+        .dot-v { width: 10px; height: 10px; background: #30363d; border-radius: 50%; position: relative; display: flex; align-items: center; justify-content: center; }
+        .dot-v.active { background: var(--primary); box-shadow: 0 0 10px var(--primary); }
+        .dot-v.active::after { content: attr(data-ordem); position: absolute; top: -15px; font-size: 10px; color: var(--primary); font-weight: bold; }
+
+        button { width: 100%; padding: 12px; margin: 5px 0; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; }
+        .btn-check { background: #444; color: white; }
+        .btn-foto { background: #6f42c1; color: white; }
+        .btn-receber { background: #0056b3; color: white; }
+        .btn-andamento { background: #ff8c00; color: white; }
+        .btn-pronto { background: #28a745; color: white; }
+
+        .modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.95); overflow-y:auto; padding:20px; box-sizing:border-box; z-index:1000; }
+        table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 10px; color: #fff; }
+        th, td { border: 1px solid #333; padding: 6px; text-align: center; }
+        .input-camera { display: none; }
+    </style>
+</head>
+<body>
+    <div class="menu-topo">
+        <button class="btn-topo btn-ativas" onclick="carregar('/todas-os', false)">ATIVAS</button>
+        <button class="btn-topo btn-lixeira" onclick="carregar('/lixeira-os', true)">LIXEIRA</button>
+    </div>
+
+    <div class="search-container">
+        <input type="text" id="inputBusca" class="search-box" placeholder="🔍 Pesquisar por Nome ou CPF..." onkeyup="filtrarOS()">
+    </div>
+
+    <div id="lista"></div>
+
+    <input type="file" id="fotoInput" accept="image/*" capture="environment" class="input-camera" onchange="uploadFoto(this)">
+
+    <div id="modalCheck" class="modal">
+        <h2 id="tituloModal" style="color:var(--primary)"></h2>
+        <div id="corpoCheck"></div>
+        <button style="background:#444; margin-top:20px;" onclick="fecharModal()">FECHAR</button>
+    </div>
+
+    <script>
+        let osSelecionada = null;
+        let modoLixeira = false;
+        const itensCheck = ["Tela trincada", "Tela arranhada", "Carcaça amassada", "Botão Power", "Botões Volume", "Câmera traseira (lente)", "Câmera frontal", "Vidro traseiro", "Entrada do carregador", "Bandeja do chip", "Aparelho já foi aberto", "Sinais de oxidação", "Liga/Desliga", "Touch funcionando", "Display sem manchas", "Wi-Fi", "Bluetooth", "Rede (Sinal)", "Alto-falante", "Microfone", "Vibração", "Câmera traseira", "Câmera frontal", "Flash", "GPS", "Sensor proximidade", "Sensor digital", "Reconhecimento facial", "Carrega normal", "Esquenta ao carregar", "Porcentagem estável", "Saúde bateria visível"];
+
+        function filtrarOS() {
+            const termo = document.getElementById('inputBusca').value.toLowerCase();
+            document.querySelectorAll('.os-card').forEach(card => {
+                const texto = card.innerText.toLowerCase();
+                card.style.display = texto.includes(termo) ? "block" : "none";
+            });
+        }
+
+        async function carregar(url = '/todas-os', isLixeira = false) {
+            modoLixeira = isLixeira;
+            const res = await fetch(url);
+            const dados = await res.json();
+            document.getElementById('lista').innerHTML = dados.map(os => {
+                const sequencia = os.senha_celular ? os.senha_celular.split('-') : [];
+                const numFotos = os.fotos ? os.fotos.length : 0;
+                return `
+                <div class="os-card">
+                    <button onclick="acaoExcluir('${os.cpf}', ${os.data_ms})" style="position:absolute; right:10px; top:10px; width:auto; background:none; color:#f44; font-size:20px;">🗑️</button>
+                    
+                    ${os.desligado ? `<div class="alerta-desligado">⚠️ APARELHO ENTREGUE DESLIGADO (SEM TESTE)</div>` : ''}
+
+                    <h3 style="margin:0;">${os.nome}</h3>
+                    
+                    <div class="info-cliente-box">
+                        <b>📍 Endereço:</b> ${os.endereco || 'Não informado'}<br>
+                        <b>🆔 CPF:</b> ${os.cpf} | <b>📱 Whats:</b> ${os.whatsapp}
+                    </div>
+
+                    <button class="btn-wpp" onclick="window.open('https://wa.me/55${os.whatsapp.replace(/\D/g,'')}')">💬 CHAMAR NO WHATSAPP</button>
+
+                    <p style="margin:10px 0 5px 0;"><b>Aparelho:</b> ${os.modelo}</p>
+                    <p style="margin:5px 0;">Status: <span class="status-badge">${os.status}</span></p>
+                    
+                    <div class="senha-container">
+                        <div class="grid-visual">
+                            ${[1,2,3,4,5,6,7,8,9].map(d => {
+                                const indexNaSenha = sequencia.indexOf(String(d));
+                                const ativo = indexNaSenha !== -1;
+                                return `<div class="dot-v ${ativo ? 'active' : ''}" data-ordem="${ativo ? indexNaSenha + 1 : ''}"></div>`;
+                            }).join('')}
+                        </div>
+                    </div>
+
+                    <button class="btn-check" onclick="verCheckCliente(${JSON.stringify(os).replace(/"/g, '&quot;')})">VER CHECK-LIST CLIENTE</button>
+                    <button class="btn-foto" onclick="abrirCamera('${os.cpf}', ${os.data_ms})">📷 TIRAR FOTO (${numFotos}/5)</button>
+                    <button class="btn-receber" onclick="abrirModalReceber(${JSON.stringify(os).replace(/"/g, '&quot;')})">RECEBER (MEU CHECK)</button>
+                    <button class="btn-andamento" onclick="atualizarStatus('${os.cpf}', ${os.data_ms}, 'Em Andamento')">EM ANDAMENTO</button>
+                    <button class="btn-pronto" onclick="finalizarGarantia('${os.cpf}', ${os.data_ms})">PRONTO / GARANTIA</button>
+                </div>`}).reverse().join('');
+        }
+
+        function abrirCamera(cpf, data_ms) {
+            osSelecionada = { cpf, data_ms };
+            document.getElementById('fotoInput').click();
+        }
+
+        async function uploadFoto(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = async function(e) {
+                    const base64 = e.target.result;
+                    await fetch('/atualizar-os', { 
+                        method: 'POST', 
+                        headers: {'Content-Type': 'application/json'}, 
+                        body: JSON.stringify({ ...osSelecionada, novaFoto: base64 }) 
+                    });
+                    carregar(modoLixeira ? '/lixeira-os' : '/todas-os', modoLixeira);
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        function verCheckCliente(os) {
+            document.getElementById('tituloModal').innerText = "CHECK-LIST CLIENTE";
+            let html = "<table><tr><th>ITEM</th><th>STATUS</th></tr>";
+            for (let item in os.checklist_cliente) { html += `<tr><td>${item}</td><td>${os.checklist_cliente[item]}</td></tr>`; }
+            html += "</table>";
+            document.getElementById('corpoCheck').innerHTML = html;
+            document.getElementById('modalCheck').style.display = 'block';
+        }
+
+        function abrirModalReceber(os) {
+            osSelecionada = os;
+            document.getElementById('tituloModal').innerText = "CHECK TÉCNICO";
+            let html = "<table><tr><th>ITEM</th><th>OK</th><th>NOK</th></tr>";
+            itensCheck.forEach(item => {
+                html += `<tr><td>${item}</td><td><input type="radio" name="tec_${item}" value="OK"></td><td><input type="radio" name="tec_${item}" value="NOK"></td></tr>`;
+            });
+            html += "</table><button class='btn-pronto' style='margin-top:15px;' onclick='salvarRecebimento()'>SALVAR ENTRADA</button>";
+            document.getElementById('corpoCheck').innerHTML = html;
+            document.getElementById('modalCheck').style.display = 'block';
+        }
+
+        function fecharModal() { document.getElementById('modalCheck').style.display = 'none'; }
+
+        async function salvarRecebimento() {
+            let checksTec = {};
+            itensCheck.forEach(item => { 
+                const el = document.querySelector(`input[name="tec_${item}"]:checked`);
+                checksTec[item] = el ? el.value : "N/A";
+            });
+            await atualizarStatus(osSelecionada.cpf, osSelecionada.data_ms, 'Chegou na Loja', "", "", checksTec);
+            fecharModal();
+        }
+
+        async function finalizarGarantia(cpf, data_ms) {
+            const d = prompt("Dias de Garantia?", "90");
+            if(d) atualizarStatus(cpf, data_ms, 'Pronto', d, Date.now());
+        }
+
+        async function atualizarStatus(cpf, data_ms, novoStatus, g_total="", g_inicio="", c_tec=null) {
+            await fetch('/atualizar-os', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ cpf, data_ms, status: novoStatus, garantia_total: g_total, garantia_inicio: g_inicio, checklist_tecnico: c_tec }) });
+            carregar(modoLixeira ? '/lixeira-os' : '/todas-os', modoLixeira);
+        }
+
+        async function acaoExcluir(cpf, data_ms) {
+            const msg = modoLixeira ? "Apagar DEFINITIVO?" : "Mover para Lixeira?";
+            if(confirm(msg)) {
+                await fetch('/atualizar-os', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ cpf, data_ms, excluido: !modoLixeira, deletarReal: modoLixeira }) });
+                carregar(modoLixeira ? '/lixeira-os' : '/todas-os', modoLixeira);
+            }
+        }
+        carregar();
+    </script>
+</body>
+</html>
